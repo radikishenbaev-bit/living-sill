@@ -10,7 +10,7 @@ class LivingSillSynth extends AudioWorkletProcessor {
     // Вода: два фильтра нижних частот дают мягкую «струйку» вместо шипения.
     this.wA = 0; this.wB = 0; this.wC = 0;
     this.drops = []; this.dropTimer = 0;
-    this.brown = 0; this.purrLP = 0; this.purrLP2 = 0;
+    this.brown = 0; this.purrLP = 0; this.purrLP2 = 0; this.purrBand = 0; this.breath = 0; this.purrPh = 0;
     this.t = 0;
     this.chimes = [];
     this.snips = [];
@@ -74,11 +74,21 @@ class LivingSillSynth extends AudioWorkletProcessor {
       this.brown = (this.brown + n * 0.02) * 0.995;
       s += this.brown * this.amb * 0.22;
 
-      // Мурлыканье: ещё ниже и мягче.
-      this.purrLP += (n - this.purrLP) * 0.015;
-      this.purrLP2 += (this.purrLP - this.purrLP2) * 0.05;
-      const m = 0.5 + 0.5 * Math.sin(t * TAU * 24);
-      s += this.purrLP2 * m * m * this.purr * 1.8;
+      // Мурлыканье: шум в полосе ~200–900 Гц (её слышно и в динамике телефона), пульсирует ~25 раз в секунду;
+      // вдох тише и чуть медленнее, выдох громче.
+      if (this.purr > 0.002) {
+        this.purrLP += (n - this.purrLP) * 0.11;
+        this.purrLP2 += (this.purrLP - this.purrLP2) * 0.025;
+        this.purrBand += ((this.purrLP - this.purrLP2) - this.purrBand) * 0.3;
+        this.breath += dt / 2.1;
+        if (this.breath >= 1) this.breath -= 1;
+        const exhale = this.breath > 0.45;
+        this.purrPh += (exhale ? 27 : 23) * dt;
+        if (this.purrPh >= 1) this.purrPh -= 1;
+        const pulse = Math.pow(Math.max(0, Math.sin(this.purrPh * TAU)), 3);
+        const bEnv = exhale ? Math.sin(((this.breath - 0.45) / 0.55) * Math.PI) : 0.55 * Math.sin((this.breath / 0.45) * Math.PI);
+        s += this.purrBand * pulse * (0.25 + 0.75 * bEnv) * this.purr * 1.5;
+      }
 
       // Колокольчик: почти чистый синус, плавная атака.
       for (let ci = 0; ci < this.chimes.length;) {
