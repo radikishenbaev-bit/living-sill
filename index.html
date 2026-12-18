@@ -3,30 +3,67 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
-  <meta name="theme-color" content="#2b2620" />
+  <meta name="theme-color" content="#f6dcc0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>Живой подоконник</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script type="module" crossorigin src="./assets/index-BfaYRWYS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CA3YHbyv.css">
+  <style>#loading{z-index:30;color:#3b382b;background:radial-gradient(120% 70% at 50% 18%,#fff3dc 0%,#f6dcc0 38%,#e9c9a8 62%,#c9b394 100%);flex-direction:column;justify-content:center;align-items:center;gap:18px;font-family:ui-serif,New York,Iowan Old Style,Georgia,serif;transition:opacity .6s;display:flex;position:fixed;inset:0;overflow:hidden}#loading.gone{opacity:0;pointer-events:none}#loading .sun{background:radial-gradient(circle,#ffecbef2 0%,#ffdeaa73 45%,#0000 70%);border-radius:50%;width:260px;height:260px;margin-left:-130px;animation:5s ease-in-out infinite ls-breathe;position:absolute;top:9%;left:50%}#loading svg{filter:drop-shadow(0 10px 18px #5a3c1e2e);width:190px;height:210px;position:relative}#loading .title{letter-spacing:.2px;font-size:27px;font-weight:600;position:relative}#loading .hint{opacity:.72;min-height:20px;font-size:15px;font-style:italic;transition:opacity .4s;position:relative}#loading .bar{background:#6e8a5c33;border-radius:2px;width:140px;height:3px;position:relative;overflow:hidden}#loading .bar:after{content:"";background:#6e8a5c;border-radius:2px;width:40%;animation:1.6s ease-in-out infinite ls-slide;position:absolute;inset:0}#loading .msg{white-space:pre-wrap;text-align:center;color:#7a2f22;max-width:86vw;font:13px/1.4 -apple-system,system-ui,sans-serif;position:relative}#loading .stem{stroke-dasharray:90;stroke-dashoffset:90px;animation:1.4s ease-out .2s forwards ls-grow}#loading .leaf{transform-box:fill-box;animation:.9s ease-out forwards ls-leaf,4s ease-in-out 2.2s infinite ls-sway;transform:scale(0)}#loading .leaf.l{transform-origin:100% 100%;animation-delay:1s,2.2s}#loading .leaf.r{transform-origin:0 100%;animation-delay:1.3s,2.4s}#loading .leaf.t{transform-origin:50% 100%;animation-delay:1.6s,2.6s}@keyframes ls-grow{to{stroke-dashoffset:0}}@keyframes ls-leaf{0%{transform:scale(0)rotate(-10deg)}to{transform:scale(1)rotate(0)}}@keyframes ls-sway{0%,to{transform:rotate(0)}50%{transform:rotate(4deg)}}@keyframes ls-slide{0%{transform:translate(-100%)}to{transform:translate(250%)}}@keyframes ls-breathe{0%,to{opacity:.9;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}@media (prefers-reduced-motion:reduce){#loading *{animation-duration:10ms!important;animation-iteration-count:1!important}}</style>
+  <script type="module" crossorigin src="./assets/index-C2E2yzwM.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-ePbOTijv.css">
 </head>
 <body>
   <canvas id="scene"></canvas>
   <canvas id="cut" hidden></canvas>
   <div id="hud"></div>
   <div id="sheet-layer"></div>
-  <div id="loading">Живой подоконник…</div>
+  <div id="loading">
+    <div class="sun"></div>
+    <svg viewBox="0 0 190 212" aria-hidden="true">
+      <!-- окно и подоконник -->
+      <rect x="18" y="8" width="154" height="192" rx="6" fill="#fbf4e6" stroke="#e2cfb3" stroke-width="5"/>
+      <rect x="27" y="17" width="136" height="174" rx="2" fill="#cfe3ee"/>
+      <path d="M27 140 Q70 124 110 136 T163 128 V191 H27 Z" fill="#a9c79a" opacity=".8"/>
+      <line x1="95" y1="17" x2="95" y2="191" stroke="#fbf4e6" stroke-width="5"/>
+      <line x1="27" y1="96" x2="163" y2="96" stroke="#fbf4e6" stroke-width="5"/>
+      <rect x="6" y="198" width="178" height="11" rx="4" fill="#c79a6b"/>
+      <!-- росток -->
+      <path class="stem" d="M95 160 C95 140 93 120 96 96" fill="none" stroke="#5f8a45" stroke-width="4" stroke-linecap="round"/>
+      <path class="leaf l" d="M95 126 C80 124 66 114 62 100 C78 100 91 108 95 126 Z" fill="#7aa85a"/>
+      <path class="leaf r" d="M96 116 C108 112 122 100 124 86 C109 88 98 98 96 116 Z" fill="#6c9c4e"/>
+      <path class="leaf t" d="M96 98 C88 88 88 74 96 64 C104 74 104 88 96 98 Z" fill="#88b866"/>
+      <!-- горшок -->
+      <path d="M70 162 H120 L115 199 H75 Z" fill="#c8734e"/>
+      <rect x="66" y="156" width="58" height="11" rx="3" fill="#d9865f"/>
+      <path d="M77 176 H113" stroke="#b5623f" stroke-width="2" opacity=".5"/>
+    </svg>
+    <div class="title">Живой подоконник</div>
+    <div class="hint" id="loading-hint">Поливаем цветы…</div>
+    <div class="bar"></div>
+    <div class="msg" id="loading-msg"></div>
+  </div>
   <script>
     (function () {
       function show(msg) {
-        var el = document.getElementById('loading');
-        if (!el || el.classList.contains('gone')) return;
-        el.style.whiteSpace = 'pre-wrap'; el.style.fontSize = '13px'; el.style.padding = '24px';
-        el.textContent = 'Не удалось запустить игру.\n' + msg + '\n\nПопробуйте закрыть и открыть заново.';
+        var el = document.getElementById('loading'), m = document.getElementById('loading-msg');
+        if (!el || !m || el.classList.contains('gone')) return;
+        m.textContent = 'Не удалось запустить игру.\n' + msg + '\n\nПопробуйте закрыть и открыть заново.';
       }
-      window.addEventListener('error', function (e) { show(String(e.message || 'ошибка') + (e.error && e.error.stack ? '\n' + String(e.error.stack).slice(0, 600) : '')); });
+      // Ошибки загрузки файлов игры (скрипт не скачался) приходят только в фазе перехвата.
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) { show('Не скачался файл игры — проверьте интернет.'); return; }
+        show(String(e.message || 'ошибка') + (e.error && e.error.stack ? '\n' + String(e.error.stack).slice(0, 600) : ''));
+      }, true);
+      // Сменяющиеся подсказки, пока грузится.
+      var hints = ['Поливаем цветы…', 'Открываем окна…', 'Будим кота…', 'Протираем листья…', 'Ставим чайник…'], hi = 0;
+      var timer = setInterval(function () {
+        var el = document.getElementById('loading'), h = document.getElementById('loading-hint');
+        if (!el || !h || el.classList.contains('gone')) { clearInterval(timer); return; }
+        h.style.opacity = '0';
+        setTimeout(function () { hi = (hi + 1) % hints.length; h.textContent = hints[hi]; h.style.opacity = ''; }, 400);
+      }, 2200);
       window.addEventListener('unhandledrejection', function (e) { show(String((e.reason && (e.reason.stack || e.reason.message)) || e.reason)); });
     })();
   </script>
