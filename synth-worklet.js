@@ -1,30 +1,38 @@
 // Процедурный звук (порт SoundEngine.swift): вода, колокольчик роста, мурлыканье, ножницы, шорох грунта,
 // тихий фон комнаты и птицы днём. Никаких аудиофайлов — всё синтезируется здесь, на аудиопотоке.
+// Все звуки мягкие: без белого шума и резких атак, а весь выход проходит через тёплый фильтр и мягкое ограничение.
 class LivingSillSynth extends AudioWorkletProcessor {
   constructor() {
     super();
     this.p = { water: 0, purr: 0, ambience: 0.5, birds: 0, master: 0.8 };
     this.seed = 12345;
     this.water = 0; this.purr = 0; this.amb = 0;
-    this.lp1 = 0; this.lp2 = 0; this.hp = 0; this.brown = 0; this.purrLP = 0;
+    // Вода: два фильтра нижних частот дают мягкую «струйку» вместо шипения.
+    this.wA = 0; this.wB = 0; this.wC = 0;
+    this.drops = []; this.dropTimer = 0;
+    this.brown = 0; this.purrLP = 0; this.purrLP2 = 0;
     this.t = 0;
     this.chimes = [];
-    this.clickT = 10;
-    this.crunchT = 10; this.crunchAmp = 0;
+    this.snips = [];
+    this.crunchT = 10; this.crunchAmp = 0; this.crA = 0; this.crB = 0;
     this.bird = { phase: 0, age: 0 };
     this.birdTimer = 3; this.birdNotes = 0;
+    this.outLP = 0; this.outLP2 = 0;
     this.port.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'set') Object.assign(this.p, m.values);
-      else if (m.type === 'chime') m.freqs.forEach((f, i) => this.chimes.push({ freq: f, phase: 0, age: 0, delay: i * 0.09 }));
-      else if (m.type === 'snip') this.clickT = 0;
-      else if (m.type === 'crunch') { this.crunchT = 0; this.crunchAmp = m.amount; }
+      else if (m.type === 'chime') m.freqs.forEach((f, i) => this.chimes.push({ freq: f, phase: 0, age: 0, delay: i * 0.11 }));
+      else if (m.type === 'snip') {
+        // Ножницы: два тихих деревянных «тук» вместо щелчков шума.
+        this.snips.push({ age: 0, delay: 0, freq: 1150, phase: 0 }, { age: 0, delay: 0.075, freq: 900, phase: 0 });
+      } else if (m.type === 'crunch') { this.crunchT = 0; this.crunchAmp = m.amount; }
     };
   }
   noise() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
     return (this.seed >>> 8) / (1 << 24) * 2 - 1;
   }
+  rnd() { return (this.noise() + 1) / 2; }
   process(_inputs, outputs) {
     const out = outputs[0];
     const ch0 = out[0];
@@ -34,39 +42,77 @@ class LivingSillSynth extends AudioWorkletProcessor {
     for (let i = 0; i < ch0.length; i++) {
       this.t += dt;
       const t = this.t;
-      this.water += (p.water - this.water) * 0.0008;
-      this.purr += (p.purr - this.purr) * 0.0005;
+      this.water += (p.water - this.water) * 0.0004;
+      this.purr += (p.purr - this.purr) * 0.0004;
       this.amb += (p.ambience - this.amb) * 0.0002;
       const n = this.noise();
-      this.lp1 += (n - this.lp1) * 0.35;
-      this.hp = this.lp1 - this.lp2;
-      this.lp2 += (this.lp1 - this.lp2) * 0.04;
-      const gurgle = 0.75 + 0.25 * Math.sin(t * TAU * (6 + 3 * Math.sin(t * 1.3)));
-      let s = this.hp * this.water * 0.5 * gurgle;
+
+      // Вода: полоса примерно 150–900 Гц, тихо и плавно «журчит».
+      this.wA += (n - this.wA) * 0.12;
+      this.wB += (this.wA - this.wB) * 0.12;
+      this.wC += (this.wB - this.wC) * 0.012;
+      const flow = (this.wB - this.wC) * (0.8 + 0.2 * Math.sin(t * TAU * (2.2 + 1.1 * Math.sin(t * 0.7))));
+      let s = flow * this.water * 0.55;
+      // Редкие мягкие капли-пузырьки: синус с поднимающимся тоном и плавным затуханием.
+      if (this.water > 0.02) {
+        this.dropTimer -= dt;
+        if (this.dropTimer < 0) {
+          this.drops.push({ age: 0, phase: 0, f0: 380 + this.rnd() * 420, amp: 0.025 + this.rnd() * 0.03 });
+          this.dropTimer = (0.06 + this.rnd() * 0.22) / (0.3 + this.water);
+        }
+      }
+      for (let di = 0; di < this.drops.length;) {
+        const d = this.drops[di];
+        d.age += dt;
+        d.phase += d.f0 * (1 + d.age * 9) * dt;
+        const env = Math.min(1, d.age * 250) * Math.exp(-d.age * 32);
+        s += Math.sin(d.phase * TAU) * env * d.amp * Math.min(1, this.water * 2);
+        if (d.age > 0.18) this.drops.splice(di, 1); else di++;
+      }
+
+      // Тихий фон комнаты.
       this.brown = (this.brown + n * 0.02) * 0.995;
-      s += this.brown * this.amb * 0.25;
-      this.purrLP += (n - this.purrLP) * 0.02;
+      s += this.brown * this.amb * 0.22;
+
+      // Мурлыканье: ещё ниже и мягче.
+      this.purrLP += (n - this.purrLP) * 0.015;
+      this.purrLP2 += (this.purrLP - this.purrLP2) * 0.05;
       const m = 0.5 + 0.5 * Math.sin(t * TAU * 24);
-      s += this.purrLP * m * m * this.purr * 1.6;
+      s += this.purrLP2 * m * m * this.purr * 1.8;
+
+      // Колокольчик: почти чистый синус, плавная атака.
       for (let ci = 0; ci < this.chimes.length;) {
         const c = this.chimes[ci];
         if (c.delay > 0) { c.delay -= dt; ci++; continue; }
         c.age += dt;
         c.phase += c.freq * dt;
-        const env = Math.exp(-c.age * 2.6) * Math.min(1, c.age * 200);
-        s += (Math.sin(c.phase * TAU) + 0.3 * Math.sin(c.phase * 2 * TAU + 0.3)) * env * 0.09;
-        if (c.age > 2.2) this.chimes.splice(ci, 1); else ci++;
+        const env = Math.exp(-c.age * 2.4) * Math.min(1, c.age * 60);
+        s += (Math.sin(c.phase * TAU) + 0.12 * Math.sin(c.phase * 2 * TAU + 0.3)) * env * 0.065;
+        if (c.age > 2.4) this.chimes.splice(ci, 1); else ci++;
       }
-      if (this.clickT < 0.12) {
-        this.clickT += dt;
-        const e = this.clickT < 0.01 ? 1 : (this.clickT > 0.06 && this.clickT < 0.07 ? 0.8 : 0);
-        s += n * e * 0.5;
+
+      // Ножницы.
+      for (let si = 0; si < this.snips.length;) {
+        const k = this.snips[si];
+        if (k.delay > 0) { k.delay -= dt; si++; continue; }
+        k.age += dt;
+        k.phase += k.freq * (1 - k.age * 2) * dt;
+        const env = Math.min(1, k.age * 900) * Math.exp(-k.age * 70);
+        s += Math.sin(k.phase * TAU) * env * 0.14;
+        if (k.age > 0.08) this.snips.splice(si, 1); else si++;
       }
-      if (this.crunchT < 0.5) {
+
+      // Шорох грунта: приглушённый, без треска.
+      if (this.crunchT < 0.45) {
         this.crunchT += dt;
-        const grain = this.noise() > 0.97 ? 1 : 0.1;
-        s += n * grain * this.crunchAmp * (1 - this.crunchT / 0.5) * 0.6;
+        const grain = this.noise() > 0.985 ? 1 : 0.25;
+        this.crA += (n * grain - this.crA) * 0.18;
+        this.crB += (this.crA - this.crB) * 0.18;
+        const e = Math.sin(Math.min(1, this.crunchT / 0.45) * Math.PI);
+        s += this.crB * this.crunchAmp * e * 1.5;
       }
+
+      // Птицы днём: ниже и тише.
       if (p.birds > 0) {
         this.birdTimer -= dt;
         if (this.birdTimer < 0 && this.birdNotes === 0) {
@@ -76,19 +122,23 @@ class LivingSillSynth extends AudioWorkletProcessor {
         if (this.birdNotes > 0) {
           const b = this.bird;
           b.age += dt;
-          const dur = 0.09;
-          const f = 3200 + 1400 * (b.age / dur);
+          const dur = 0.1;
+          const f = 2500 + 900 * (b.age / dur);
           b.phase += f * dt;
           const env = Math.sin(Math.min(1, b.age / dur) * Math.PI);
-          s += Math.sin(b.phase * TAU) * env * 0.025 * p.birds;
-          if (b.age > dur + 0.05) {
+          s += Math.sin(b.phase * TAU) * env * env * 0.016 * p.birds;
+          if (b.age > dur + 0.06) {
             b.age = 0;
             this.birdNotes -= 1;
             if (this.birdNotes === 0) this.birdTimer = 4 + Math.abs(this.noise()) * 10;
           }
         }
       }
-      ch0[i] = Math.max(-1, Math.min(1, s * p.master));
+
+      // Тёплый фильтр (~4 кГц) и мягкое ограничение вместо жёсткого среза.
+      this.outLP += (s - this.outLP) * 0.42;
+      this.outLP2 += (this.outLP - this.outLP2) * 0.42;
+      ch0[i] = Math.tanh(this.outLP2 * p.master * 1.2) / 1.2;
     }
     for (let c = 1; c < out.length; c++) out[c].set(ch0);
     return true;
